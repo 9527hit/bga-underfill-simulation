@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>BGA 点胶真实物理模拟</title>
+<script>
+window.onload = function() {
+    try {
+        var btn = document.getElementById('startBtn');
+        if (!btn) { alert("⚠️ 警告：HTML界面未加载完整，请重新复制全部代码！"); return; }
+        
+        btn.innerHTML = '▶ 点击开始模拟';
+        btn.style.backgroundColor = '#007bff';
+
+        var cvs = document.getElementById('simCanvas');
+        if (!cvs) { alert("⚠️ 警告：丢失画板组件，代码未复制完整！"); return; }
+        var ctx = cvs.getContext('2d');
+        var pSel = document.getElementById('patternSelect');
+
+        var cSize = 300, cX = 125, cY = 125, pad = 12;
+        var animId, state = 'idle', pat = 'L', tick = 0;
+        var N_SPEED = 2.2, F_SPEED = 0.65;
+
+        function getOutPt(s) {
+            var L = cSize + 2 * pad;
+            if(s <= 100) return {x: cX - pad, y: cY - pad + (s/100)*L};
+            if(s <= 200) return {x: cX - pad + ((s-100)/100)*L, y: cY + cSize + pad};
+            if(s <= 300) return {x: cX + cSize + pad, y: cY + cSize + pad - ((s-200)/100)*L};
+            return {x: cX + cSize + pad - ((s-300)/100)*L, y: cY - pad};
+        }
+
+        function getInPt(s) {
+            if(s <= 100) return {x: cX, y: cY + (s/100)*cSize};
+            if(s <= 200) return {x: cX + ((s-100)/100)*cSize, y: cY + cSize};
+            if(s <= 300) return {x: cX + cSize, y: cY + cSize - ((s-200)/100)*cSize};
+            return {x: cX + cSize - ((s-300)/100)*cSize, y: cY};
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, cvs.width, cvs.height);
+            var maxS = (pat==='I') ? 100 : (pat==='L') ? 200 : (pat==='U') ? 300 : 400;
+            var currS = Math.min(tick * N_SPEED, maxS);
+
+            if(currS > 0) {
+                ctx.strokeStyle = 'rgba(0,150,255,0.8)';
+                ctx.lineWidth = 14; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+                ctx.beginPath();
+                var pt = getOutPt(0); ctx.moveTo(pt.x, pt.y);
+                for(var s = 1; s <= currS; s += 2) {
+                    var p = getOutPt(s); ctx.lineTo(p.x, p.y);
+                }
+                ctx.stroke();
+            }
+
+            if(tick > 0) {
+                ctx.save();
+                ctx.beginPath(); ctx.rect(cX, cY, cSize, cSize); ctx.clip();
+                ctx.fillStyle = 'rgba(41,128,185,0.8)';
+                ctx.beginPath();
+                for(var st = 0; st <= currS; st += 1) {
+                    var R = (tick - st/N_SPEED) * F_SPEED; 
+                    if(R > 0) {
+                        var pIn = getInPt(st);
+                        ctx.moveTo(pIn.x + R, pIn.y);
+                        ctx.arc(pIn.x, pIn.y, R, 0, Math.PI*2);
+                    }
+                }
+                ctx.fill();
+                ctx.restore();
+            }
+
+            ctx.fillStyle = '#95a5a6';
+            var bSpc = cSize/10;
+            for(var r = 0; r < 10; r++) {
+                for(var c = 0; c < 10; c++) {
+                    ctx.beginPath();
+                    ctx.arc(cX + (c+0.5)*bSpc, cY + (r+0.5)*bSpc, bSpc*0.3, 0, Math.PI*2);
+                    ctx.fill();
+                }
+            }
+
+            ctx.fillStyle = 'rgba(236,240,241,0.15)';
+            ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+            ctx.lineWidth = 1.5;
+            ctx.fillRect(cX, cY, cSize, cSize);
+            ctx.strokeRect(cX, cY, cSize, cSize);
+
+            if(pat === 'O' && state === 'done') {
+                ctx.fillStyle = 'rgba(231,76,60,0.9)';
+                ctx.beginPath(); ctx.arc(cX+cSize/2, cY+cSize/2, 45, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = 'white'; ctx.font = 'bold 16px Arial';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText('VOID!', cX+cSize/2, cY+cSize/2);
+            }
+
+            if(state === 'running' && currS < maxS) {
+                var nPt = getOutPt(currS);
+                ctx.fillStyle = '#e74c3c';
+                ctx.beginPath(); ctx.arc(nPt.x, nPt.y, 6, 0, Math.PI*2); ctx.fill();
+                ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+            }
+        }
+
+        function loop() {
+            tick++;
+            draw();
+            var isDone = false;
+            if(pat==='I' && tick > (100/N_SPEED + 350/F_SPEED)) isDone = true;
+            if(pat==='L' && tick > (450/F_SPEED)) isDone = true;
+            if(pat==='U' && tick > (300/N_SPEED + 300/F_SPEED)) isDone = true;
+            if(pat==='O' && tick > (400/N_SPEED + 110/F_SPEED)) isDone = true;
+
+            if(isDone) { state = 'done'; draw(); }
+            else { animId = requestAnimationFrame(loop); }
+        }
+
+        btn.onclick = function() {
+            if(animId) cancelAnimationFrame(animId);
+            state = 'running'; tick = 0; loop();
+        };
+
+        pSel.onchange = function() {
+            pat = pSel.value;
+            if(animId) cancelAnimationFrame(animId);
+            state = 'idle'; tick = 0; draw();
+
+            var msgs = document.querySelectorAll('.msg');
+            for(var i=0; i<msgs.length; i++) { if(msgs[i]) msgs[i].style.display = 'none'; }
+            var m = document.getElementById('msg-' + pat);
+            if(m) m.style.display = 'block';
+        };
+
+        pSel.onchange();
+
+    } catch(e) {
+        alert("运行时发生错误: " + e.message + "\n建议：更换 Chrome 或 Edge 浏览器打开。");
+    }
+};
+</script>
+<style>
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f4f8; display: flex; flex-direction: column; align-items: center; margin-top: 20px; color: #333; }
+    .controls { background: white; padding: 15px 30px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); margin-bottom: 20px; display: flex; gap: 20px; align-items: center; flex-wrap: wrap; justify-content: center; }
+    select { padding: 8px 15px; font-size: 16px; border-radius: 5px; border: 1px solid #ccc; outline: none; cursor: pointer; }
+    button { padding: 10px 25px; font-size: 16px; color: white; background-color: #dc3545; border: none; border-radius: 5px; cursor: pointer; transition: background 0.3s; font-weight: bold; }
+    button:hover { filter: brightness(1.1); }
+    canvas { background-color: #2c3e50; box-shadow: 0 10px 20px rgba(0,0,0,0.2); border-radius: 8px; margin-bottom: 15px; }
+    .desc-box { background: #fff; padding: 15px 25px; border-left: 5px solid #28a745; border-radius: 4px; max-width: 600px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); line-height: 1.6; }
+    .msg { display: none; }
+</style>
+</head>
+<body>
+    <h2>BGA Underfill 真实流体力学模拟</h2>
+    <div class="controls">
+        <label><b>选择路径：</b></label>
+        <select id="patternSelect">
+            <option value="L">L 型点胶 (物理楔形推进)</option>
+            <option value="I">I 型点胶 (单边平推)</option>
+            <option value="U">U 型点胶 (三边包抄)</option>
+            <option value="O">O 型点胶 (四周封闭-禁忌)</option>
+        </select>
+        <button id="startBtn">⚠️ 初始化中...</button>
+    </div>
+    
+    <canvas id="simCanvas" width="550" height="550"></canvas>
+    
+    <div class="desc-box">
+        <div id="msg-L" class="msg" style="display:block;"><b>【极致细节还原】</b>仔细观察：先点下的胶水因为停留时间长，渗透得更深，形成了一个<b>极其真实的楔形（斜坡）波前</b>！在拐角处，汇聚的胶水依靠表面张力完美融合出对角线推进！</div>
+        <div id="msg-I" class="msg"><b>【I 型】</b>针头自上而下移动，上端的胶水先流，因此波前是一条倾斜的直线，稳步排气。</div>
+        <div id="msg-U" class="msg"><b>【U 型】</b>三边同时发力，容易在最后排气口提前汇合将中心封锁。</div>
+        <div id="msg-O" class="msg" style="color:#dc3545;"><b>【O 型 禁忌】</b>不仅四周形成楔形波前，最终必定会在正中心将空气完全卡死，形成巨大 VOID！</div>
+    </div>
+</body>
+</html>
